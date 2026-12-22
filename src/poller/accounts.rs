@@ -5,9 +5,47 @@ use std::path::PathBuf;
 
 #[derive(Clone)]
 struct Target {
+    identity: Option<String>,
+    duplicate: bool,
     provider: ProviderId,
     profile: Option<AccountProfile>,
     path: Result<Option<PathBuf>, String>,
+}
+
+// A hint from the owning client's metadata, never a token-derived key.
+fn identity_hint(provider: ProviderId, path: &std::path::Path) -> Option<String> {
+    let (metadata, pointer) = match provider {
+        ProviderId::Claude => {
+            if path.file_name()? != ".credentials.json" {
+                return None;
+            }
+            let dir = path.parent()?;
+            let config = if dir == crate::known_folders::home_dir()?.join(".claude") {
+                dir.parent()?.join(".claude.json")
+            } else {
+                dir.join(".claude.json")
+            };
+            (config, "/oauthAccount/accountUuid")
+        }
+        ProviderId::Codex => (path.to_path_buf(), "/tokens/account_id"),
+        _ => return None,
+    };
+    let value: serde_json::Value = serde_json::from_slice(&std::fs::read(metadata).ok()?).ok()?;
+    let id = value.pointer(pointer)?.as_str()?.trim();
+    (!id.is_empty()).then(|| fingerprint(id))
+}
+
+fn mark_duplicates(targets: &mut [Target]) {
+    for index in 0..targets.len() {
+        let target = &targets[index];
+        let repeated = targets[..index].iter().any(|other| {
+            other.provider == target.provider
+                && ((target.identity.is_some() && target.identity == other.identity)
+                    || (matches!(target.path, Ok(Some(_)))
+                        && source_key(&target.path) == source_key(&other.path)))
+        });
+        targets[index].duplicate = repeated;
+    }
 }
 
 impl Target {
@@ -104,6 +142,8 @@ where
                     })
                 });
                 targets.push(Target {
+                    identity: None,
+                    duplicate: false,
                     provider,
                     profile: Some(profile.clone()),
                     path,
@@ -111,12 +151,20 @@ where
             }
         } else {
             targets.push(Target {
+                identity: None,
+                duplicate: false,
                 provider,
                 profile: None,
                 path: Ok(None),
             });
         }
     }
+    for target in &mut targets {
+        if let Ok(Some(path)) = &target.path {
+            target.identity = identity_hint(target.provider, path);
+        }
+    }
+    mark_duplicates(&mut targets);
     // Profiles sharing a source must not race token refresh or credit writes.
     // Each distinct source has one job, while unrelated accounts run concurrently.
     let mut groups: Vec<Vec<Target>> = Vec::new();
@@ -258,6 +306,8 @@ fn append_account_result(
         data.accounts.push(AccountUsage {
             provider: target.provider,
             profile: profile.clone(),
+            identity_hint: target.identity.clone(),
+            duplicate: target.duplicate,
             source_signature: signature.to_string(),
             source_path: target.path.as_ref().ok().cloned().flatten(),
             usage: result.as_ref().ok().cloned(),
@@ -327,6 +377,45 @@ mod tests {
             },
             ..Default::default()
         }
+    }
+
+    #[test]
+    fn four_profiles_keep_independent_windows() {
+        let mut config = settings();
+        config.codex = config.claude.clone();
+        let data = poll_accounts_with(
+            ProviderSet::from_enabled([ProviderId::Claude, ProviderId::Codex]),
+            &config,
+            |provider, path| {
+                let n = 1
+                    + u64::from(provider == ProviderId::Claude) * 2
+                    + u64::from(path.unwrap().to_string_lossy().contains("work"));
+                let mut value = usage(n as f64);
+                value.session.resets_at = Some(UNIX_EPOCH + Duration::from_secs(n));
+                Ok(value)
+            },
+        )
+        .unwrap();
+        assert_eq!(data.accounts.len(), 4);
+        let resets: std::collections::BTreeSet<_> = data
+            .accounts
+            .iter()
+            .map(|a| a.usage.as_ref().unwrap().session.resets_at.unwrap())
+            .collect();
+        assert_eq!(resets.len(), 4);
+    }
+
+    #[test]
+    fn matching_identity_across_paths_is_flagged() {
+        let mut targets = ["a", "b"].map(|name| Target {
+            provider: ProviderId::Codex,
+            identity: Some("fixture".into()),
+            duplicate: false,
+            profile: None,
+            path: Ok(Some(name.into())),
+        });
+        mark_duplicates(&mut targets);
+        assert!(!targets[0].duplicate && targets[1].duplicate);
     }
 
     fn usage(percentage: f64) -> UsageData {

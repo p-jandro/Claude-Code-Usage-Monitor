@@ -191,6 +191,10 @@ pub struct AccountUsage {
     pub profile: crate::accounts::AccountProfile,
     pub source_signature: String,
     #[serde(default)]
+    pub identity_hint: Option<String>,
+    #[serde(default)]
+    pub duplicate: bool,
+    #[serde(default)]
     pub source_path: Option<std::path::PathBuf>,
     pub usage: Option<UsageData>,
     pub error: Option<crate::poller::PollError>,
@@ -495,6 +499,8 @@ mod tests {
             data.accounts.push(AccountUsage {
                 provider,
                 profile: crate::accounts::AccountProfile::default(),
+                identity_hint: None,
+                duplicate: false,
                 source_signature: signature.clone(),
                 source_path: Some(path.clone()),
                 usage: error.is_none().then(UsageData::default),

@@ -251,6 +251,7 @@ impl DataContext {
                     account.profile.id
                 );
                 let compact = match (&account.usage, account.error) {
+                    _ if account.duplicate => "Duplicate".to_owned(),
                     (_, Some(error)) => format!("{error:?}"),
                     (Some(data), None) => {
                         let quota = |section: &crate::models::UsageSection| {

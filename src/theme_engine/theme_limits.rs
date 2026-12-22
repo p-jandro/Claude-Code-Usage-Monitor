@@ -231,6 +231,8 @@ mod tests {
                     enabled: true,
                     ..Default::default()
                 },
+                identity_hint: None,
+                duplicate: false,
                 source_signature: String::new(),
                 source_path: None,
                 usage: Some(UsageData {
@@ -401,6 +403,8 @@ mod tests {
         let mut account = AccountUsage {
             provider: ProviderId::Claude,
             profile: Default::default(),
+            identity_hint: None,
+            duplicate: false,
             source_signature: String::new(),
             source_path: None,
             usage: carried.get(ProviderId::Claude).cloned(),

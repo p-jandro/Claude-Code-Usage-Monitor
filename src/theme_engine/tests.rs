@@ -67,6 +67,8 @@ fn normalized_account_ids_keep_theme_values_independent() {
         data.accounts.push(AccountUsage {
             provider: ProviderId::Codex,
             profile,
+            identity_hint: None,
+            duplicate: false,
             source_signature: "fixture".into(),
             source_path: None,
             selected: false,
@@ -122,6 +124,8 @@ fn named_account_bindings_show_independent_usage_and_errors() {
         AccountUsage {
             provider: ProviderId::Codex,
             profile: personal,
+            identity_hint: None,
+            duplicate: false,
             source_signature: "fixture".into(),
             source_path: None,
             selected: false,
@@ -138,6 +142,8 @@ fn named_account_bindings_show_independent_usage_and_errors() {
         AccountUsage {
             provider: ProviderId::Codex,
             profile: work,
+            identity_hint: None,
+            duplicate: false,
             source_signature: "fixture".into(),
             source_path: None,
             selected: false,

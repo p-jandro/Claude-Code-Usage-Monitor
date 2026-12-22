@@ -289,6 +289,12 @@ fn account_settings(
                 } else if let Some(account) = data.and_then(|data| data.accounts.iter().find(|account| {
                     account.provider == provider && account.profile.same_source(profile)
                 })) {
+                    if account.duplicate {
+                        ui.colored_label(egui::Color32::from_rgb(196,112,32),"Duplicate subscription or credential source");
+                    }
+                    if let Some(hint) = &account.identity_hint {
+                        ui.label(format!("Account fingerprint · {}",hint.chars().take(8).collect::<String>()));
+                    } else { ui.label("Identity unverified"); }
                     if let Some(error) = account.error {
                         ui.colored_label(egui::Color32::from_rgb(196, 112, 32), account_error_message(error, language));
                     }

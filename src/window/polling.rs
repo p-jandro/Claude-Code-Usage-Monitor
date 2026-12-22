@@ -447,6 +447,8 @@ mod partial_poll_retry_tests {
         data.accounts.push(AccountUsage {
             provider: ProviderId::Claude,
             profile: AccountProfile::default(),
+            identity_hint: None,
+            duplicate: false,
             source_signature: String::new(),
             source_path: None,
             usage: None,

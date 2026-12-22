@@ -178,7 +178,7 @@ pub fn carry_forward_failures(
     merged
 }
 
-const MAX_CONCURRENT_PROVIDER_POLLS: usize = 3;
+const MAX_CONCURRENT_PROVIDER_POLLS: usize = 4;
 
 #[cfg(test)]
 fn poll_concurrently_with<F>(
