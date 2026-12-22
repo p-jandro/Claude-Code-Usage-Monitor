@@ -700,6 +700,7 @@ impl DataContext {
             let mut context = Self::default();
             context.insert_provider("account", None, false, false);
             context.insert_string("account.name", "");
+            context.insert_string("account.compact", "Waiting");
             context.insert("account.selected", 0.0);
             context.insert("account.has_error", 0.0);
             context
