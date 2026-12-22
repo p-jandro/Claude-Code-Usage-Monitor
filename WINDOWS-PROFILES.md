@@ -1,10 +1,24 @@
-# Four profiles for Windows
+# CodeZeno Four Profiles · Windows preview 2
 
-This independent MIT fork of CodeZeno v2.27.1 uses the existing Windows tray, editor and account workers. Extract the entire zip and run claude-code-usage-monitor.exe. This is an unsigned preview. Double-click the widget to open the dashboard. In Settings enable Claude and Codex and expand their accounts for the complete list. Refresh now polls all enabled accounts. Existing upstream settings stay separate in %APPDATA%\ClaudeCodeUsageMonitor. This edition uses %APPDATA%\CodeZenoFourProfiles. Exit any other CodeZeno instance before starting.
+Extract the entire archive. Exit earlier CodeZeno monitors. Run Install.ps1 in PowerShell to install under LocalAppData and create Start menu entries for the monitor and Codex Personal. No administrator access needed. If local script policy prevents installation, use the portable executable. The build is unsigned. No new runtime service, API or telemetry was added.
 
-## Connect the desktop subscriptions later
+## Personal CLI and work Desktop
 
-The CLI rows pin the current file paths at first launch. The Desktop rows are independent official CLI profiles. They do not read app cookies or follow changes in Desktop. Run each block in a fresh PowerShell window and close that window after login. Select the corresponding Desktop subscription in the browser. Do not copy tokens. Never point either block at an existing CLI home.
+A normal Codex CLI can share authentication with desktop software. Do not log out or use plain codex login to change one side. This package provides an optional separate CLI process. It leaves the global environment and default Codex home alone. Open PowerShell in the extracted folder and use these commands.
+
+~~~powershell
+.\Codex-Personal.ps1 -Mode Status
+.\Codex-Personal.ps1 -Mode Login
+.\Codex-Personal.ps1
+~~~
+
+Only run Login when ready to authorize the personal subscription. The official CLI opens the sign-in flow. The launcher uses a per-process CODEX_HOME of ~/.zeno-profiles/Codex-Personal and the CLI file store. It refuses to overwrite an existing auth.json. Keep this directory private. The Start menu entry opens the personal CLI after sign-in. Plain codex still uses the original login. The launcher does not move history, credentials or settings.
+
+On a new monitor install, open Settings and expand Codex Accounts. Keep the existing default file row for the existing subscription. Rename it according to the verified identity. Set the other row to Custom directory and enter ~/.zeno-profiles/Codex-Personal. Clear any file override. Move that row up and select it as default if desired. Refresh, compare with the official account usage page, and lock the identity. Never assign a desktop label solely because a file exists.
+
+## Desktop subscription profiles
+
+Where no independent source is available, authorize an isolated CLI profile for the same subscription as Desktop. These commands are optional. Run each block in a fresh PowerShell window and close it afterwards. Skip a block if the subscription is already represented by a verified source. Never copy a token or point a new login at an occupied directory.
 
 ~~~powershell
 $env:CLAUDE_CONFIG_DIR = "$HOME\.zeno-profiles\Claude"
@@ -15,13 +29,15 @@ claude auth login --claudeai
 ~~~powershell
 $env:CODEX_HOME = "$HOME\.zeno-profiles\Codex"
 New-Item -ItemType Directory -Force $env:CODEX_HOME | Out-Null
-codex login
+codex -c cli_auth_credentials_store=file login
 ~~~
 
-Return to Settings and refresh. Compare each subscription with its official usage page. Matching identifier hints or matching paths flag duplicates. A fingerprint is a masked hint from local metadata, not proof of an authenticated identity. Claude uses oauthAccount.accountUuid in the associated CLI settings and Codex uses tokens.account_id. Metadata can be missing or stale. If a CLI uses keyring-only storage the monitor cannot read it. Leave credential protection enabled. The monitor never renews these profile tokens. Use the owning CLI in the corresponding environment to renew expired sessions.
+Use the matching directory in Accounts. For other separate profiles, use the actual directory displayed there. The monitor reads supported CLI files only. Keyring-only profiles require a supported separate profile. Retain all OS credential protections. Use the owning official client for renewal. No monitor-initiated refresh, logout or account switching is needed.
 
-## Reading the widget
+## Dashboard
 
-S and W are the upstream session and weekly slots. A dash means missing data. Times are rounded down. A tilde marks stale data. Exclamation marks flag 75 and 90 percent consumption and × marks exhaustion. The notification sliders affect alerts. Used or remaining follows the dashboard preference. The initial four theme bindings use default and account_1 for each provider. Adding accounts or retiring IDs requires editing the compact theme in Studio to change these bindings. Removing a monitor profile leaves the login intact.
+Double-click the taskbar widget. Settings supports monitoring, names, source files, directory selection, ordering within providers, additional accounts, independent polling intervals and Test / refresh. Zero minutes inherits the general interval. The compact view shows the first two enabled rows per provider. Refresh now requests every enabled source. Removing a monitor profile preserves the login. On first installation, legacy general preferences and extra paths are imported with additional sources disabled. Settings and usage cache live under %APPDATA%\CodeZenoFourProfiles.
 
-The provider endpoints are existing upstream integrations and can change. No new dependencies, server or local API. Settings, cached quota data and alert state are local files. Keep them private. Provider-specific details, retry scheduling and additional theme behavior follow upstream. Per-account scheduling, dedicated single-account refresh, automatic settings import, and verification of all Desktop accounts remain open.
+S and W are session and weekly windows. A dash means not reported. A weekly-only Codex response has no session percentage. Review and model quotas are separate. A tilde marks stale readings. Hover over reset countdowns in Settings for exact local times. Widget markers use 75, 90 and 100 percent consumed. Notification thresholds can be adjusted. Account fingerprints are masked local metadata hints. Locking a hint blocks a changed or missing identifier. Duplicate flags compare paths and known identifiers. Metadata can be incomplete. Compare each subscription with its official usage page.
+
+For uninstall, exit the app, remove its two Start menu shortcuts and the CodeZenoFourProfiles folder under LocalAppData\Programs. Authentication is owned by official applications and remains untouched.
