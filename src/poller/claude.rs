@@ -103,6 +103,13 @@ pub(super) fn poll_claude_code() -> Result<UsageData, PollError> {
 /// hides a perfectly good desktop token, so the default path — and only the
 /// default path — falls through to the desktop app. A custom export stays
 /// pinned, so a multi-account setup can never borrow another account's token.
+pub(super) fn pinned_usage(path: &Path) -> Result<UsageData, PollError> {
+    let creds = read_credentials_from_source(&CredentialSource::Windows(path.to_path_buf()))
+        .ok_or(PollError::NoCredentials)?;
+    try_usage_endpoint(&creds.access_token)?.ok_or(PollError::UnexpectedResponse)
+}
+
+#[cfg(test)]
 pub(super) fn poll_account(path: &Path) -> Result<UsageData, PollError> {
     let credentials =
         match read_credentials_from_source(&CredentialSource::Windows(path.to_path_buf())) {
@@ -131,6 +138,7 @@ fn fresh_desktop_credentials_for_default_path(stale: &CredentialSource) -> Optio
 
 /// The desktop app's token, but only for a profile that points at the default
 /// CLI credentials path.
+#[cfg(test)]
 fn desktop_credentials_for_default_path(path: &Path) -> Option<Credentials> {
     let credentials = desktop_credentials_for_paths(
         &desktop_fallback_paths(path),

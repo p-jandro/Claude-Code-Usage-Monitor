@@ -87,6 +87,11 @@ pub(super) fn poll_codex() -> Result<UsageData, PollError> {
     poll_account(&path)
 }
 
+pub(super) fn pinned_usage(path: &Path) -> Result<UsageData, PollError> {
+    let creds = read_codex_credentials_at(path).ok_or(PollError::NoCredentials)?;
+    fetch_codex_usage_at(&creds.access_token, creds.account_id.as_deref(), Some(path))
+}
+
 pub(super) fn poll_account(path: &Path) -> Result<UsageData, PollError> {
     let creds = match read_codex_credentials_at(path) {
         Some(creds) => creds,

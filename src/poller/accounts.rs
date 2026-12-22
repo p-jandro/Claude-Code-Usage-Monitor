@@ -40,10 +40,11 @@ pub(super) fn poll_accounts(
         force,
         |provider, path| match path {
             Some(path) => match provider {
-                ProviderId::Claude => claude::poll_account(path),
-                ProviderId::Codex => codex::poll_account(path),
+                ProviderId::Claude => claude::pinned_usage(path),
+                ProviderId::Codex => codex::pinned_usage(path),
                 _ => poll_provider(provider, previous),
             },
+            None if matches!(provider, ProviderId::Claude | ProviderId::Codex) => Err(PollError::NoCredentials),
             None => poll_provider(provider, previous),
         },
         on_progress,
