@@ -329,7 +329,7 @@ pub fn app_data_directory() -> PathBuf {
     let root = std::env::var_os("APPDATA")
         .map(PathBuf::from)
         .unwrap_or_else(|| PathBuf::from("."));
-    root.join("ClaudeCodeUsageMonitor")
+    root.join("CodeZenoFourProfiles")
 }
 
 /// Test threads get independent settings, themes, menus, and caches. Do not
@@ -384,7 +384,62 @@ pub fn usage_cache_path() -> PathBuf {
     app_data_directory().join("usage-cache.json")
 }
 
+fn four_profiles() -> SettingsFile {
+    let mut settings = SettingsFile {
+        show_codex: true,
+        poll_interval_ms: POLL_5_MIN,
+        ..SettingsFile::default()
+    };
+    for (provider, label, accounts) in [
+        (ProviderId::Claude, "Claude", &mut settings.accounts.claude),
+        (ProviderId::Codex, "Codex", &mut settings.accounts.codex),
+    ] {
+        accounts.profiles[0].name = format!("{label} CLI");
+        if let Some(path) = crate::accounts::default_credential_path(provider) {
+            accounts.profiles[0].credentials_path = path.to_string_lossy().into_owned();
+        }
+        accounts.add();
+        let desktop = &mut accounts.profiles[1];
+        desktop.enabled = true;
+        desktop.name = format!("{label} Desktop");
+        desktop.config_dir = format!("~/.zeno-profiles/{label}");
+        accounts.normalize();
+    }
+    settings
+}
+
+#[test]
+fn isolated_profiles_round_trip() {
+    let initial = four_profiles();
+    let saved = settings_json(&initial).to_string();
+    let restored = decode_settings(&saved).unwrap();
+    assert_eq!(initial.accounts, restored.accounts);
+    for provider in [ProviderId::Claude, ProviderId::Codex] {
+        let profiles = &restored.accounts.get(provider).unwrap().profiles;
+        assert_eq!(profiles.len(), 2);
+        assert!(profiles.iter().all(|p| p.enabled));
+        assert_ne!(
+            profiles[0].credential_path(provider),
+            profiles[1].credential_path(provider)
+        );
+    }
+    crate::theme_engine::parse_theme(include_str!("four-profiles.json")).unwrap();
+}
+
 pub fn load_settings() -> SettingsFile {
+    if !settings_path().exists() && !cfg!(test) {
+        let mut settings = four_profiles();
+        let path = app_data_directory().join("four-profiles.json");
+        if std::fs::create_dir_all(app_data_directory()).is_ok()
+            && (path.exists()
+                || std::fs::write(&path, include_bytes!("four-profiles.json")).is_ok())
+        {
+            settings.active_theme_path = Some(path.to_string_lossy().into_owned());
+            settings.custom_theme_enabled = true;
+        }
+        let _ = save_settings(&settings);
+        return settings;
+    }
     let mut settings = std::fs::read_to_string(settings_path())
         .ok()
         .and_then(|content| decode_settings(&content))

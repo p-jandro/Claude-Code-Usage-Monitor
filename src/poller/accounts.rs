@@ -44,7 +44,9 @@ pub(super) fn poll_accounts(
                 ProviderId::Codex => codex::pinned_usage(path),
                 _ => poll_provider(provider, previous),
             },
-            None if matches!(provider, ProviderId::Claude | ProviderId::Codex) => Err(PollError::NoCredentials),
+            None if matches!(provider, ProviderId::Claude | ProviderId::Codex) => {
+                Err(PollError::NoCredentials)
+            }
             None => poll_provider(provider, previous),
         },
         on_progress,

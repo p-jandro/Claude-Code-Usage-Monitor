@@ -1,0 +1,177 @@
+{
+  "schema_version": 1,
+  "id": "four-profiles",
+  "name": "Four profiles",
+  "surfaces": [
+    {
+      "id": "main",
+      "name": "Four profiles",
+      "render": "providers.claude.enabled || providers.codex.enabled",
+      "visibility": "100",
+      "placement": {
+        "reference": {
+          "region": "system_tray",
+          "display": 0
+        },
+        "nest": "taskbar",
+        "horizontal": "left",
+        "vertical": "bottom",
+        "surface_horizontal": "right",
+        "surface_vertical": "bottom",
+        "offset_x": 6,
+        "offset_y": 0
+      },
+      "width": "490",
+      "height": "48",
+      "background": {
+        "type": "none"
+      },
+      "border": null,
+      "mouse_events": {
+        "double_click": "show_dashboard()",
+        "right_click": "show_context_menu(\"classic-v1\")"
+      },
+      "corner_radius": "0",
+      "layout": "freeform",
+      "align": "start",
+      "gap": "0",
+      "content": {
+        "type": "none"
+      },
+      "children": [
+        {
+          "id": "slot-0",
+          "name": "accounts.claude.default",
+          "render": "1",
+          "visibility": "100",
+          "x": "4",
+          "y": "2",
+          "width": "240",
+          "height": "22",
+          "background": {
+            "type": "none"
+          },
+          "border": null,
+          "corner_radius": "0",
+          "layout": "freeform",
+          "align": "start",
+          "gap": "0",
+          "content": {
+            "type": "text",
+            "template": "{accounts.claude.default.compact}",
+            "font_family": "Segoe UI",
+            "font_size": "12",
+            "weight": "regular",
+            "rendering": "clear_type",
+            "contrast": "1",
+            "align": "left",
+            "color": {
+              "color": "#FFFFFFFF",
+              "light_color": "#1A1A1AFF",
+              "opacity": "1"
+            }
+          }
+        },
+        {
+          "id": "slot-1",
+          "name": "accounts.claude.account_1",
+          "render": "1",
+          "visibility": "100",
+          "x": "4",
+          "y": "24",
+          "width": "240",
+          "height": "22",
+          "background": {
+            "type": "none"
+          },
+          "border": null,
+          "corner_radius": "0",
+          "layout": "freeform",
+          "align": "start",
+          "gap": "0",
+          "content": {
+            "type": "text",
+            "template": "{accounts.claude.account_1.compact}",
+            "font_family": "Segoe UI",
+            "font_size": "12",
+            "weight": "regular",
+            "rendering": "clear_type",
+            "contrast": "1",
+            "align": "left",
+            "color": {
+              "color": "#FFFFFFFF",
+              "light_color": "#1A1A1AFF",
+              "opacity": "1"
+            }
+          }
+        },
+        {
+          "id": "slot-2",
+          "name": "accounts.codex.default",
+          "render": "1",
+          "visibility": "100",
+          "x": "249",
+          "y": "2",
+          "width": "240",
+          "height": "22",
+          "background": {
+            "type": "none"
+          },
+          "border": null,
+          "corner_radius": "0",
+          "layout": "freeform",
+          "align": "start",
+          "gap": "0",
+          "content": {
+            "type": "text",
+            "template": "{accounts.codex.default.compact}",
+            "font_family": "Segoe UI",
+            "font_size": "12",
+            "weight": "regular",
+            "rendering": "clear_type",
+            "contrast": "1",
+            "align": "left",
+            "color": {
+              "color": "#FFFFFFFF",
+              "light_color": "#1A1A1AFF",
+              "opacity": "1"
+            }
+          }
+        },
+        {
+          "id": "slot-3",
+          "name": "accounts.codex.account_1",
+          "render": "1",
+          "visibility": "100",
+          "x": "249",
+          "y": "24",
+          "width": "240",
+          "height": "22",
+          "background": {
+            "type": "none"
+          },
+          "border": null,
+          "corner_radius": "0",
+          "layout": "freeform",
+          "align": "start",
+          "gap": "0",
+          "content": {
+            "type": "text",
+            "template": "{accounts.codex.account_1.compact}",
+            "font_family": "Segoe UI",
+            "font_size": "12",
+            "weight": "regular",
+            "rendering": "clear_type",
+            "contrast": "1",
+            "align": "left",
+            "color": {
+              "color": "#FFFFFFFF",
+              "light_color": "#1A1A1AFF",
+              "opacity": "1"
+            }
+          }
+        }
+      ]
+    }
+  ]
+}

@@ -250,6 +250,47 @@ impl DataContext {
                     account.provider.descriptor().key,
                     account.profile.id
                 );
+                let compact = match (&account.usage, account.error) {
+                    (_, Some(error)) => format!("{error:?}"),
+                    (Some(data), None) => {
+                        let quota = |section: &crate::models::UsageSection| {
+                            if !section.available {
+                                return "—".to_owned();
+                            }
+                            let reset = section
+                                .resets_at
+                                .and_then(|time| {
+                                    time.duration_since(std::time::SystemTime::now()).ok()
+                                })
+                                .map(|left| {
+                                    if left.as_secs() < 3600 {
+                                        format!(" {}m", left.as_secs() / 60)
+                                    } else {
+                                        format!(" {}h", left.as_secs() / 3600)
+                                    }
+                                })
+                                .unwrap_or_default();
+                            let flag = match section.percentage {
+                                n if n >= 100.0 => "×",
+                                n if n >= 90.0 => "!!",
+                                n if n >= 75.0 => "!",
+                                _ => "",
+                            };
+                            format!("{flag}{:.0}%{reset}", section.percentage.floor())
+                        };
+                        format!(
+                            "{}S {}  W {}",
+                            if data.stale { "~" } else { "" },
+                            quota(&data.session),
+                            quota(&data.weekly)
+                        )
+                    }
+                    _ => "Waiting".to_owned(),
+                };
+                context.insert_string(
+                    &format!("{key}.compact"),
+                    format!("{}  {compact}", account.profile.name),
+                );
                 context.insert_string(&format!("{key}.name"), &account.profile.name);
                 context.insert(&format!("{key}.selected"), account.selected as u8 as f64);
                 context.insert(
