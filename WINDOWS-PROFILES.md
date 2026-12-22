@@ -1,4 +1,4 @@
-# CodeZeno Four Profiles · Windows preview 2
+# CodeZeno Four Profiles · Windows preview 3
 
 Extract the entire archive. Exit earlier CodeZeno monitors. Run Install.ps1 in PowerShell to install under LocalAppData and create Start menu entries for the monitor and Codex Personal. No administrator access needed. If local script policy prevents installation, use the portable executable. The build is unsigned. No new runtime service, API or telemetry was added.
 
@@ -16,7 +16,15 @@ Only run Login when ready to authorize the personal subscription. The official C
 
 On a new monitor install, open Settings and expand Codex Accounts. Keep the existing default file row for the existing subscription. Rename it according to the verified identity. Set the other row to Custom directory and enter ~/.zeno-profiles/Codex-Personal. Clear any file override. Move that row up and select it as default if desired. Refresh, compare with the official account usage page, and lock the identity. Never assign a desktop label solely because a file exists.
 
-## Desktop subscription profiles
+## Existing Claude Desktop session
+
+In Settings, expand Claude Accounts. Choose Desktop history on the desktop row, then Test / refresh. This selects the local Claude plan-usage-history.json file in the user's roaming application data. No separate login is needed when Desktop has written version 2 history and active account metadata. Verify the account fingerprint and use Lock to this identity. The CLI stays on its own pinned file. Avoid selecting the same subscription twice.
+
+The monitor selects the newest sample for the active organization, using only the account and organization identifiers in adjacent config.json. It does not decrypt the desktop token cache or ask Claude to renew authentication. The source signature changes with account, organization or history revision. No sample from another organization is substituted. For another installation directory, use the custom file picker and choose plan-usage-history.json in the same folder as config.json.
+
+The S and W readings interpret the local fh and sd counters as session and weekly percentages. The widget shows minutes since the sample. A tilde marks a sample older than 20 minutes. Refresh rereads the file and cannot force Desktop to publish another sample. Reset dates are unavailable from this source. Treat this as a cached reading, not evidence that a session is still authenticated. The file format is internal and may change. If the file is absent, use a separately authorized profile only if desired.
+
+## Optional separate subscription profiles
 
 Where no independent source is available, authorize an isolated CLI profile for the same subscription as Desktop. These commands are optional. Run each block in a fresh PowerShell window and close it afterwards. Skip a block if the subscription is already represented by a verified source. Never copy a token or point a new login at an occupied directory.
 
