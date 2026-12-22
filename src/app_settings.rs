@@ -429,9 +429,63 @@ fn isolated_profiles_round_trip() {
     crate::theme_engine::parse_theme(include_str!("four-profiles.json")).unwrap();
 }
 
+fn import_preferences(settings: &mut SettingsFile, old: SettingsFile) {
+    settings.language = old.language;
+    settings.usage_countdown = old.usage_countdown;
+    settings.poll_interval_ms = old.poll_interval_ms;
+    for (provider, profiles) in [
+        (ProviderId::Claude, &mut settings.accounts.claude),
+        (ProviderId::Codex, &mut settings.accounts.codex),
+    ] {
+        for profile in &old
+            .accounts
+            .get(provider)
+            .expect("account provider")
+            .profiles
+        {
+            if profile.config_dir.is_empty() && profile.credentials_path.is_empty() {
+                continue;
+            }
+            if profiles.profiles.iter().any(|existing| {
+                existing.credential_path(provider) == profile.credential_path(provider)
+            }) {
+                continue;
+            }
+            profiles.add();
+            if let Some(added) = profiles.profiles.last_mut() {
+                let id = added.id.clone();
+                *added = crate::accounts::AccountProfile {
+                    id,
+                    enabled: false,
+                    ..profile.clone()
+                };
+            }
+        }
+    }
+}
+
+#[test]
+fn legacy_paths_are_imported_disabled_with_new_ids() {
+    let mut old = SettingsFile::default();
+    old.accounts.claude.profiles[0].config_dir = "~/fixture".into();
+    let mut new = four_profiles();
+    import_preferences(&mut new, old);
+    assert_eq!(new.accounts.claude.profiles.len(), 3);
+    assert!(!new.accounts.claude.profiles[2].enabled);
+}
+
 pub fn load_settings() -> SettingsFile {
     if !settings_path().exists() && !cfg!(test) {
         let mut settings = four_profiles();
+        if let Some(legacy) = app_data_directory()
+            .parent()
+            .and_then(|root| {
+                std::fs::read_to_string(root.join("ClaudeCodeUsageMonitor/settings.json")).ok()
+            })
+            .and_then(|text| decode_settings(&text))
+        {
+            import_preferences(&mut settings, legacy);
+        }
         let path = app_data_directory().join("four-profiles.json");
         if std::fs::create_dir_all(app_data_directory()).is_ok()
             && (path.exists()
@@ -448,6 +502,22 @@ pub fn load_settings() -> SettingsFile {
         .and_then(|content| decode_settings(&content))
         .unwrap_or_default();
     settings.normalize();
+    let path = app_data_directory().join("four-profiles.json");
+    if settings.active_theme_path.as_deref().map(Path::new) == Some(path.as_path()) {
+        let new = include_str!("four-profiles.json");
+        let old = new
+            .replace(".slot_0.compact", ".default.compact")
+            .replace(".slot_1.compact", ".account_1.compact");
+        if std::fs::read_to_string(&path)
+            .is_ok_and(|content| content.replace("\r\n", "\n") == old.replace("\r\n", "\n"))
+        {
+            let upgraded = app_data_directory().join("four-profiles-v2.json");
+            if !upgraded.exists() && std::fs::write(&upgraded, new).is_ok() {
+                settings.active_theme_path = Some(upgraded.to_string_lossy().into_owned());
+                let _ = save_settings(&settings);
+            }
+        }
+    }
     settings
 }
 
@@ -964,7 +1034,7 @@ pub fn quota_alerts(data: &AppUsageData, prefs: &Alerts) -> Vec<String> {
         read_json(&path).unwrap_or_default();
     let mut lines = Vec::new();
     for a in &data.accounts {
-        if a.duplicate {
+        if a.duplicate || a.deferred {
             continue;
         }
         let key = format!(

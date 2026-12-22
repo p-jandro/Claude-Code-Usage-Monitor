@@ -247,6 +247,13 @@ impl StudioApp {
     }
 }
 
+fn local_stamp(time: std::time::SystemTime) -> String {
+    time.duration_since(std::time::UNIX_EPOCH)
+        .ok()
+        .and_then(|d| studio_diagnostics::local_log_timestamp(d.as_secs()))
+        .unwrap_or_default()
+}
+
 fn account_settings(
     ui: &mut egui::Ui,
     provider: ProviderId,
@@ -274,6 +281,8 @@ fn account_settings(
                     }
                 });
         });
+        let mut reorder=None;
+        let count=accounts.profiles.len();
         let mut remove = None;
         // The last account stays: without one, the provider polls nothing.
         let removable = accounts.profiles.len() > 1;
@@ -286,6 +295,29 @@ fn account_settings(
                         .desired_width(220.0).hint_text(language.text("Account name")));
                     changed |= name.lost_focus();
                     if ui.add_enabled(removable, egui::Button::new(language.text("Remove"))).clicked() { remove = Some(index); }
+                });
+                ui.horizontal_wrapped(|ui|{
+                    if ui.add_enabled(index>0,egui::Button::new("Move up")).clicked(){reorder=Some((index,index-1));}
+                    if ui.add_enabled(index+1<count,egui::Button::new("Move down")).clicked(){reorder=Some((index,index+1));}
+                    if ui.add_enabled(provider_enabled && profile.enabled,egui::Button::new("Test / refresh")).clicked(){
+                        if let Err(message)=studio_diagnostics::send_target(owner,WM_APP_REFRESH_NOW,profile.refresh_key(provider)){ui.label(message);}
+                    }
+                    ui.label("Poll every");
+                    changed |= ui.add(egui::DragValue::new(&mut profile.interval_minutes).range(0..=1440).suffix(" min")).on_hover_text("0 uses the general interval").changed();
+                });
+                ui.horizontal_wrapped(|ui|{
+                    let source=if !profile.credentials_path.is_empty(){"Pinned file"}else if profile.config_dir.starts_with("~/.zeno-profiles/"){"Monitoring profile"}else if !profile.config_dir.is_empty(){"Custom directory"}else{"Default CLI"};
+                    ui.label(source);
+                    if ui.button("Pin CLI").clicked(){
+                        if let Some(path)=crate::accounts::default_credential_path(provider){
+                            profile.credentials_path=path.to_string_lossy().into_owned();profile.config_dir.clear();changed=true;
+                        }
+                    }
+                    if ui.button("Separate profile").clicked(){
+                        profile.credentials_path.clear();
+                        profile.config_dir=format!("~/.zeno-profiles/{}-{}",provider.descriptor().key,profile.id);changed=true;
+                    }
+                    if ui.button("Custom directory").clicked(){profile.credentials_path.clear();changed=true;}
                 });
                 ui.label(language.text("Config directory"));
                 let directory = ui.add(crate::ui::components::text_field::singleline(&mut profile.config_dir)
@@ -317,6 +349,10 @@ fn account_settings(
                 } else if let Some(account) = data.and_then(|data| data.accounts.iter().find(|account| {
                     account.provider == provider && account.profile.same_source(profile)
                 })) {
+                    if let Some(last)=account.last_success{
+                        let age=last.elapsed().unwrap_or_default().as_secs();
+                        ui.weak(format!("Last success · {}m {}s ago",age/60,age%60)).on_hover_text(local_stamp(last));
+                    }
                     if account.duplicate {
                         ui.colored_label(egui::Color32::from_rgb(196,112,32),"Duplicate subscription or credential source");
                     }
@@ -327,21 +363,29 @@ fn account_settings(
                         ui.colored_label(egui::Color32::from_rgb(196, 112, 32), account_error_message(error, language));
                     }
                     if let Some(usage) = &account.usage {
+                        if let Some(plan)=&usage.plan {ui.label(format!("Plan · {plan}"));}
                         if usage.stale { ui.weak(language.text("Last known usage")); }
                         ui.horizontal_wrapped(|ui| {
                             for (label, section) in [("Session", &usage.session), ("Weekly", &usage.weekly)] {
                                 if section.available {
-                                    ui.label(format!("{}: {:.0}%", language.text(label), section.percentage));
+                                    ui.label(format!("{} · {:.1}% used · {:.1}% left", language.text(label), section.percentage,(100.0-section.percentage).max(0.0)));
                                     if let Some(reset) = section.resets_at {
                                         let minutes = reset.duration_since(std::time::SystemTime::now()).unwrap_or_default().as_secs() / 60;
-                                        ui.weak(format!("{} {}h {}m", language.text("Resets in"), minutes / 60, minutes % 60));
+                                        ui.weak(format!("{} {}h {}m", language.text("Resets in"), minutes / 60, minutes % 60)).on_hover_text(local_stamp(reset));
                                     }
-                                }
+                                }else{ui.weak(format!("{label} · not reported"));}
                             }
                             if let Some(credits) = &usage.credits {
-                                ui.label(format!("{}: {:.0}%", language.text("Credits"), credits.percentage));
+                                ui.label(format!("{} · {:.1}% used · {:.2} left of {:.2}", language.text("Credits"), credits.percentage, credits.remaining,credits.total));
                             }
                         });
+                        if !usage.limits.is_empty() || usage.monthly.is_some(){
+                            ui.collapsing("Additional quotas",|ui|{
+                                for (label,bucket) in usage.limits.iter().map(|limit|(limit.label.as_str(),&limit.usage)).chain(usage.monthly.iter().map(|m|("Monthly",m))){
+                                    if bucket.available {ui.label(format!("{label} · {:.1}% used  {}",bucket.percentage,bucket.resets_at.map(local_stamp).unwrap_or_default()));}
+                                }
+                            });
+                        }
                     } else if account.error.is_none() {
                         ui.weak(language.text("Waiting for usage"));
                     }
@@ -350,6 +394,7 @@ fn account_settings(
                 }
             });
         }
+        if let Some((a,b))=reorder {accounts.profiles.swap(a,b);changed=true;}
         if let Some(index) = remove {
             accounts.profiles.remove(index);
             changed = true;

@@ -165,6 +165,56 @@ where
         }
     }
     mark_duplicates(&mut targets);
+    let mut skipped = Vec::new();
+    targets.retain(|target| {
+        let Some(profile) = &target.profile else {
+            return settings.refresh_key == 0;
+        };
+        let old = previous.and_then(|data| {
+            data.accounts.iter().find(|a| {
+                a.provider == target.provider
+                    && a.profile.same_source(profile)
+                    && a.source_signature == target.signature()
+            })
+        });
+        let due = if settings.refresh_key != 0 {
+            profile.refresh_key(target.provider) == settings.refresh_key
+        } else if force || settings.default_seconds == 0 {
+            true
+        } else {
+            old.is_none_or(|a| {
+                let interval = if profile.interval_minutes == 0 {
+                    settings.default_seconds
+                } else {
+                    u64::from(profile.interval_minutes) * 60
+                };
+                let delay = if a.failures == 0 {
+                    interval
+                } else {
+                    (30u64 << a.failures.min(8)).min(interval)
+                };
+                let expired = a.usage.as_ref().is_some_and(|u| {
+                    [u.session.resets_at, u.weekly.resets_at]
+                        .into_iter()
+                        .flatten()
+                        .any(|reset| Some(reset) > a.last_attempt && reset <= SystemTime::now())
+                });
+                expired
+                    || a.last_attempt
+                        .and_then(|t| t.elapsed().ok())
+                        .is_none_or(|elapsed| elapsed.as_secs() + 2 >= delay)
+            })
+        };
+        if !due {
+            if let Some(last) = old {
+                let mut saved = last.clone();
+                saved.deferred = true;
+                saved.duplicate = target.duplicate;
+                skipped.push(saved);
+            }
+        }
+        due
+    });
     // Profiles sharing a source must not race token refresh or credit writes.
     // Each distinct source has one job, while unrelated accounts run concurrently.
     let mut groups: Vec<Vec<Target>> = Vec::new();
@@ -287,6 +337,30 @@ where
         }
         append_account_result(&mut data, &target, &signature, &result);
     }
+    for a in &mut data.accounts {
+        if a.error.is_some() {
+            if let Some(last) = previous.and_then(|d| {
+                d.accounts.iter().find(|old| {
+                    old.provider == a.provider
+                        && old.profile.same_source(&a.profile)
+                        && old.source_signature == a.source_signature
+                })
+            }) {
+                a.last_success = last.last_success;
+                a.failures = last.failures.saturating_add(1);
+            }
+        }
+    }
+    if settings.refresh_key != 0 {
+        if let Some(previous) = previous {
+            for (provider, usage) in previous.iter() {
+                if enabled.contains(provider) && settings.get(provider).is_none() {
+                    data.insert(provider, usage.clone());
+                }
+            }
+        }
+    }
+    data.accounts.extend(skipped);
     data.select_accounts(settings);
     // Account failures are data too: publish their status to the dashboard,
     // and keep polling other accounts instead of pausing the whole provider.
@@ -308,6 +382,10 @@ fn append_account_result(
             profile: profile.clone(),
             identity_hint: target.identity.clone(),
             duplicate: target.duplicate,
+            last_success: result.is_ok().then(SystemTime::now),
+            last_attempt: Some(SystemTime::now()),
+            failures: u8::from(result.is_err()),
+            deferred: false,
             source_signature: signature.to_string(),
             source_path: target.path.as_ref().ok().cloned().flatten(),
             usage: result.as_ref().ok().cloned(),
@@ -416,6 +494,33 @@ mod tests {
         });
         mark_duplicates(&mut targets);
         assert!(!targets[0].duplicate && targets[1].duplicate);
+    }
+
+    #[test]
+    fn schedule_and_refresh_target_are_independent() {
+        let mut cfg = settings();
+        cfg.default_seconds = 300;
+        let enabled = ProviderSet::from_enabled([ProviderId::Claude]);
+        let old = poll_accounts_with(enabled, &cfg, |_, _| Ok(usage(7.0))).unwrap();
+        let cached = poll_accounts_with_history(enabled, &cfg, Some(&old), false, |_, _| {
+            panic!("early request")
+        })
+        .unwrap();
+        assert_eq!(cached.accounts.len(), 2);
+        cfg.refresh_key = cfg.claude.profiles[1].refresh_key(ProviderId::Claude);
+        let fresh = poll_accounts_with_history(enabled, &cfg, Some(&old), true, |_, path| {
+            assert!(path.unwrap().to_string_lossy().contains("work"));
+            Ok(usage(9.0))
+        })
+        .unwrap();
+        assert_eq!(
+            fresh.accounts[0].usage.as_ref().unwrap().session.percentage,
+            7.0
+        );
+        assert_eq!(
+            fresh.accounts[1].usage.as_ref().unwrap().session.percentage,
+            9.0
+        );
     }
 
     fn usage(percentage: f64) -> UsageData {

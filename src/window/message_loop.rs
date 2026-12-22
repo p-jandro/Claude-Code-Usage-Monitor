@@ -164,6 +164,7 @@ pub(super) unsafe extern "system" fn wnd_proc(
         WM_APP_REFRESH_NOW => {
             diagnose::log("Refresh now received by monitor");
             if let Some(state) = lock_state().as_mut() {
+                state.refresh_key = wparam.0;
                 state.force_notify_auth_error = true;
             }
             request_poll(hwnd);

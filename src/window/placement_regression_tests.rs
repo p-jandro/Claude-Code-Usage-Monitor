@@ -2,6 +2,7 @@ use super::*;
 
 pub(super) fn state_for(theme: ThemeDocument, placement: PlacementOverride) -> AppState {
     AppState {
+        refresh_key: 0,
         hwnd: SendHwnd::from_hwnd(HWND::default()),
         taskbar_hwnd: None,
         tray_notify_hwnd: None,

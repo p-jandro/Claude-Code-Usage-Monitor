@@ -26,11 +26,19 @@ struct CodexTokenData {
 
 #[derive(Deserialize)]
 pub(super) struct CodexUsageResponse {
+    plan_type: Option<String>,
+    code_review_rate_limit: Option<Box<CodexRateLimitDetails>>,
+    additional_rate_limits: Option<Vec<AdditionalLimit>>,
     rate_limit: Option<Option<Box<CodexRateLimitDetails>>>,
     spend_control: Option<CodexSpendControl>,
     credits: Option<Option<Box<CodexCredits>>>,
 }
 
+#[derive(Deserialize)]
+struct AdditionalLimit {
+    limit_name: Option<String>,
+    rate_limit: Option<CodexRateLimitDetails>,
+}
 #[derive(Deserialize)]
 struct CodexSpendControl {
     individual_limit: Option<CodexIndividualLimit>,
@@ -191,7 +199,44 @@ fn codex_usage_from_response_at(
     if details.is_none() && monthly.is_none() {
         return None;
     }
-    let mut data = UsageData::default();
+    let mut data = UsageData {
+        plan: response.plan_type,
+        ..Default::default()
+    };
+    let extra = response
+        .additional_rate_limits
+        .unwrap_or_default()
+        .into_iter()
+        .filter_map(|item| Some((item.limit_name?, item.rate_limit?)));
+    for (index, (name, pool)) in response
+        .code_review_rate_limit
+        .map(|pool| ("Code review".to_owned(), *pool))
+        .into_iter()
+        .chain(extra)
+        .enumerate()
+    {
+        for (slot, window) in [pool.primary_window, pool.secondary_window]
+            .into_iter()
+            .enumerate()
+        {
+            if let Some(window) = window.flatten() {
+                let length = window
+                    .limit_window_seconds
+                    .map(|s| format!(" · {} min", s / 60))
+                    .unwrap_or_default();
+                data.limits.push(crate::models::UsageLimit {
+                    key: format!("codex_{index}_{slot}"),
+                    kind: "additional".into(),
+                    label: format!("{name}{length}"),
+                    model: None,
+                    model_id: None,
+                    scope: None,
+                    is_active: true,
+                    usage: codex_section_from_window(&window),
+                });
+            }
+        }
+    }
     let limit_reached = details
         .as_ref()
         .is_some_and(|details| details.limit_reached);
@@ -508,6 +553,16 @@ mod tests {
             credit_state_file_name(first, None),
             credit_state_file_name(second, None)
         );
+    }
+
+    #[test]
+    fn weekly_only_with_separate_review_quota_does_not_invent_session() {
+        let usage = usage_from_json(
+            r#"{"plan_type":"fixture","rate_limit":{"primary_window":{"used_percent":33,"limit_window_seconds":604800,"reset_at":1900000000},"secondary_window":null},"code_review_rate_limit":{"primary_window":{"used_percent":12,"limit_window_seconds":18000,"reset_at":1900000010}}}"#,
+        );
+        assert!(usage.weekly.available && !usage.session.available);
+        assert_eq!(usage.limits[0].usage.percentage, 12.0);
+        assert_eq!(usage.plan.as_deref(), Some("fixture"));
     }
 
     fn usage_from_json(json: &str) -> UsageData {

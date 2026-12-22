@@ -50,6 +50,7 @@ pub fn default_credential_path(provider: ProviderId) -> Option<PathBuf> {
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(default)]
 pub struct AccountProfile {
+    pub interval_minutes: u32,
     pub id: String,
     pub name: String,
     pub config_dir: String,
@@ -60,6 +61,7 @@ pub struct AccountProfile {
 impl Default for AccountProfile {
     fn default() -> Self {
         Self {
+            interval_minutes: 0,
             id: "default".into(),
             name: "Default".into(),
             config_dir: String::new(),
@@ -173,11 +175,28 @@ impl ProviderAccounts {
 #[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(default)]
 pub struct AccountSettings {
+    #[serde(skip)]
+    pub refresh_key: usize,
+    #[serde(skip)]
+    pub default_seconds: u64,
     pub claude: ProviderAccounts,
     pub codex: ProviderAccounts,
 }
 
 impl AccountSettings {
+    pub fn tick_ms(&self, default_ms: u32) -> u32 {
+        if self
+            .claude
+            .profiles
+            .iter()
+            .chain(&self.codex.profiles)
+            .any(|p| p.enabled && p.interval_minutes > 0)
+        {
+            60000
+        } else {
+            default_ms
+        }
+    }
     pub fn get(&self, provider: ProviderId) -> Option<&ProviderAccounts> {
         match provider {
             ProviderId::Claude => Some(&self.claude),
@@ -220,6 +239,11 @@ pub fn expand_path(path: &Path) -> Option<PathBuf> {
 }
 
 impl AccountProfile {
+    pub fn refresh_key(&self, provider: ProviderId) -> usize {
+        usize::from_str_radix(&fingerprint(&format!("{provider:?}.{}", self.id))[..8], 16)
+            .unwrap_or(1)
+            .max(1)
+    }
     pub fn same_source(&self, other: &Self) -> bool {
         self.id == other.id
             && self.config_dir == other.config_dir

@@ -66,7 +66,7 @@ fn format_log_for_display(content: &str) -> String {
     output
 }
 
-fn local_log_timestamp(seconds: u64) -> Option<String> {
+pub(super) fn local_log_timestamp(seconds: u64) -> Option<String> {
     let ticks = seconds
         .checked_add(11_644_473_600)?
         .checked_mul(10_000_000)?;
@@ -101,6 +101,9 @@ fn set_recording(owner: isize, enabled: bool) -> Result<(), String> {
 }
 
 pub(super) fn send_owner_message(owner: isize, message: u32) -> Result<(), String> {
+    send_target(owner, message, 0)
+}
+pub(super) fn send_target(owner: isize, message: u32, key: usize) -> Result<(), String> {
     // Resolve at send time as well as during periodic refresh: a click can
     // arrive before the dashboard has observed the replacement monitor.
     let owner = crate::dashboard::resolve_monitor_owner(owner).ok_or_else(|| {
@@ -110,7 +113,7 @@ pub(super) fn send_owner_message(owner: isize, message: u32) -> Result<(), Strin
     // SAFETY: the message carries no pointers; if the owner window has gone, PostMessageW
     // fails and the error is returned.
     unsafe {
-        PostMessageW(Some(HWND(owner as *mut _)), message, WPARAM(0), LPARAM(0))
+        PostMessageW(Some(HWND(owner as *mut _)), message, WPARAM(key), LPARAM(0))
             .map_err(|error| format!("Unable to send request to monitor: {error}"))
     }
 }

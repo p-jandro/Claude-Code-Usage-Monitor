@@ -73,6 +73,8 @@ pub struct CreditsSection {
 
 #[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
 pub struct UsageData {
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub plan: Option<String>,
     pub session: UsageSection,
     /// Short label for the session window length (e.g. "5h", "7d"), when the
     /// provider reports a period different from the default session window.
@@ -190,6 +192,14 @@ pub struct AccountUsage {
     pub provider: ProviderId,
     pub profile: crate::accounts::AccountProfile,
     pub source_signature: String,
+    #[serde(default)]
+    pub last_success: Option<SystemTime>,
+    #[serde(default)]
+    pub last_attempt: Option<SystemTime>,
+    #[serde(default)]
+    pub failures: u8,
+    #[serde(skip)]
+    pub deferred: bool,
     #[serde(default)]
     pub identity_hint: Option<String>,
     #[serde(default)]
@@ -312,6 +322,14 @@ impl AppUsageData {
                 }
             }
         }
+        self.accounts.sort_by_key(|account| {
+            (
+                account.provider.descriptor().key,
+                settings
+                    .get(account.provider)
+                    .and_then(|cfg| cfg.profiles.iter().position(|p| p.id == account.profile.id)),
+            )
+        });
         self.accounts.retain(|account| {
             settings.get(account.provider).is_some_and(|configured| {
                 configured
@@ -501,6 +519,10 @@ mod tests {
                 profile: crate::accounts::AccountProfile::default(),
                 identity_hint: None,
                 duplicate: false,
+                last_success: None,
+                last_attempt: None,
+                failures: 0,
+                deferred: false,
                 source_signature: signature.clone(),
                 source_path: Some(path.clone()),
                 usage: error.is_none().then(UsageData::default),

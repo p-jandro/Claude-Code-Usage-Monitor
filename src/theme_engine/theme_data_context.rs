@@ -244,6 +244,7 @@ impl DataContext {
             runtime.crossfade_opacity.clamp(0.0, 1.0),
         );
         if let Some(data) = data {
+            let mut rows = [0usize; 2];
             for account in &data.accounts {
                 let key = format!(
                     "accounts.{}.{}",
@@ -252,7 +253,8 @@ impl DataContext {
                 );
                 let compact = match (&account.usage, account.error) {
                     _ if account.duplicate => "Duplicate".to_owned(),
-                    (_, Some(error)) => format!("{error:?}"),
+                    (_, Some(crate::poller::PollError::NoCredentials)) => "Sign-in pending".into(),
+                    (None, Some(error)) => format!("{error:?}"),
                     (Some(data), None) => {
                         let quota = |section: &crate::models::UsageSection| {
                             if !section.available {
@@ -300,6 +302,18 @@ impl DataContext {
                     &format!("{key}.compact"),
                     format!("{}  {compact}", account.profile.name),
                 );
+                let col = usize::from(account.provider == ProviderId::Codex);
+                let slot = rows[col];
+                rows[col] += 1;
+                if slot < 2 {
+                    context.insert_string(
+                        &format!(
+                            "accounts.{}.slot_{slot}.compact",
+                            account.provider.descriptor().key
+                        ),
+                        format!("{}  {compact}", account.profile.name),
+                    );
+                }
                 context.insert_string(&format!("{key}.name"), &account.profile.name);
                 context.insert(&format!("{key}.selected"), account.selected as u8 as f64);
                 context.insert(

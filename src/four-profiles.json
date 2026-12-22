@@ -58,7 +58,7 @@
           "gap": "0",
           "content": {
             "type": "text",
-            "template": "{accounts.claude.default.compact}",
+            "template": "{accounts.claude.slot_0.compact}",
             "font_family": "Segoe UI",
             "font_size": "12",
             "weight": "regular",
@@ -91,7 +91,7 @@
           "gap": "0",
           "content": {
             "type": "text",
-            "template": "{accounts.claude.account_1.compact}",
+            "template": "{accounts.claude.slot_1.compact}",
             "font_family": "Segoe UI",
             "font_size": "12",
             "weight": "regular",
@@ -124,7 +124,7 @@
           "gap": "0",
           "content": {
             "type": "text",
-            "template": "{accounts.codex.default.compact}",
+            "template": "{accounts.codex.slot_0.compact}",
             "font_family": "Segoe UI",
             "font_size": "12",
             "weight": "regular",
@@ -157,7 +157,7 @@
           "gap": "0",
           "content": {
             "type": "text",
-            "template": "{accounts.codex.account_1.compact}",
+            "template": "{accounts.codex.slot_1.compact}",
             "font_family": "Segoe UI",
             "font_size": "12",
             "weight": "regular",

@@ -137,14 +137,19 @@ fn partial_poll_retry_delay_ms(
 
 fn do_poll_once(hwnd: HWND) {
     let poll_started = Instant::now();
-    let (enabled_providers, accounts, previous, force) = {
+    let (enabled_providers, request, previous, force) = {
         let mut state = lock_state();
         state
             .as_mut()
             .map(|state| {
                 (
                     state.providers,
-                    state.accounts.clone(),
+                    {
+                        let mut cfg = state.accounts.clone();
+                        cfg.refresh_key = std::mem::take(&mut state.refresh_key);
+                        cfg.default_seconds = u64::from(state.poll_interval_ms / 1000);
+                        cfg
+                    },
                     state.data.clone(),
                     std::mem::take(&mut state.force_notify_auth_error),
                 )
@@ -153,9 +158,14 @@ fn do_poll_once(hwnd: HWND) {
     };
 
     diagnose::log_lazy(|| format!("poll started providers={enabled_providers:?} force={force}"));
+    let accounts = crate::accounts::AccountSettings {
+        refresh_key: 0,
+        default_seconds: 0,
+        ..request.clone()
+    };
     let result = poller::poll(
         enabled_providers,
-        &accounts,
+        &request,
         previous.as_ref(),
         force,
         |update| {
@@ -229,7 +239,7 @@ fn do_poll_once(hwnd: HWND) {
                     enabled_providers,
                     &accounts,
                     s.retry_count,
-                    s.poll_interval_ms,
+                    accounts.tick_ms(s.poll_interval_ms),
                     poller::retry_delay_ms(0, poll_started),
                 );
                 s.data = Some(data);
@@ -248,7 +258,7 @@ fn do_poll_once(hwnd: HWND) {
                     }
                 } else if s.retry_count > 0 {
                     s.retry_count = 0;
-                    let interval = s.poll_interval_ms;
+                    let interval = s.accounts.tick_ms(s.poll_interval_ms);
                     // SAFETY: set_controller_timer forwards to SetTimer with no TIMERPROC, so no
                     // callback pointer must stay valid; the HWND is passed by value.
                     unsafe {
@@ -456,6 +466,10 @@ mod partial_poll_retry_tests {
             profile: AccountProfile::default(),
             identity_hint: None,
             duplicate: false,
+            last_success: None,
+            last_attempt: None,
+            failures: 0,
+            deferred: false,
             source_signature: String::new(),
             source_path: None,
             usage: None,

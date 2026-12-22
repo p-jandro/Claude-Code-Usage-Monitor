@@ -107,6 +107,7 @@ struct AppState {
 
     data: Option<AppUsageData>,
 
+    refresh_key: usize,
     poll_interval_ms: u32,
     retry_count: u32,
     force_notify_auth_error: bool,
@@ -1145,6 +1146,7 @@ pub fn run() {
                 crossfade_opacity: 1.0,
                 accounts: settings.accounts.clone(),
                 data: None,
+                refresh_key: 0,
                 poll_interval_ms: settings.poll_interval_ms,
                 retry_count: 0,
                 force_notify_auth_error: false,
@@ -1234,7 +1236,7 @@ pub fn run() {
             let state = lock_state();
             state
                 .as_ref()
-                .map(|s| s.poll_interval_ms)
+                .map(|s| s.accounts.tick_ms(s.poll_interval_ms))
                 .unwrap_or(POLL_15_MIN)
         };
         set_controller_timer(Some(hwnd), TIMER_POLL, initial_poll_ms, None);
@@ -1638,7 +1640,12 @@ fn reload_external_settings(hwnd: HWND) {
     // SAFETY: set_controller_timer forwards to SetTimer with no TIMERPROC, so no
     // callback pointer must stay valid; the HWND is passed by value.
     unsafe {
-        set_controller_timer(Some(hwnd), TIMER_POLL, settings.poll_interval_ms, None);
+        set_controller_timer(
+            Some(hwnd),
+            TIMER_POLL,
+            settings.accounts.tick_ms(settings.poll_interval_ms),
+            None,
+        );
     }
     let _ = apply_custom_theme(hwnd, settings.custom_theme_enabled, theme_path, None);
     if lock_enabled {
