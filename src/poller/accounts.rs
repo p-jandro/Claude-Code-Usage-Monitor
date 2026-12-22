@@ -16,6 +16,9 @@ struct Target {
 fn identity_hint(provider: ProviderId, path: &std::path::Path) -> Option<String> {
     let (metadata, pointer) = match provider {
         ProviderId::Claude => {
+            if desktop_history::matches(path) {
+                return desktop_history::identity(path);
+            }
             if path.file_name()? != ".credentials.json" {
                 return None;
             }
@@ -78,6 +81,7 @@ pub(super) fn poll_accounts(
         force,
         |provider, path| match path {
             Some(path) => match provider {
+                ProviderId::Claude if desktop_history::matches(path) => desktop_history::read(path),
                 ProviderId::Claude => claude::pinned_usage(path),
                 ProviderId::Codex => codex::pinned_usage(path),
                 _ => poll_provider(provider, previous),
@@ -404,7 +408,10 @@ fn append_account_result(
             profile: profile.clone(),
             identity_hint: target.identity.clone(),
             duplicate: target.duplicate,
-            last_success: result.is_ok().then(SystemTime::now),
+            last_success: result
+                .as_ref()
+                .ok()
+                .map(|u| u.desktop_sample.unwrap_or_else(SystemTime::now)),
             last_attempt: Some(SystemTime::now()),
             failures: u8::from(result.is_err()),
             deferred: false,

@@ -306,8 +306,15 @@ fn account_settings(
                     changed |= ui.add(egui::DragValue::new(&mut profile.interval_minutes).range(0..=1440).suffix(" min")).on_hover_text("0 uses the general interval").changed();
                 });
                 ui.horizontal_wrapped(|ui|{
-                    let source=if !profile.credentials_path.is_empty(){"Pinned file"}else if profile.config_dir.starts_with("~/.zeno-profiles/"){"Monitoring profile"}else if !profile.config_dir.is_empty(){"Custom directory"}else{"Default CLI"};
+                    let source=if provider==ProviderId::Claude && crate::poller::desktop_history::matches(std::path::Path::new(&profile.credentials_path)){"Desktop usage history"}else if !profile.credentials_path.is_empty(){"Pinned file"}else if profile.config_dir.starts_with("~/.zeno-profiles/"){"Monitoring profile"}else if !profile.config_dir.is_empty(){"Custom directory"}else{"Default CLI"};
                     ui.label(source);
+                    if provider==ProviderId::Claude && ui.button("Desktop history").clicked(){
+                        if let Some(root)=std::env::var_os("APPDATA"){
+                            profile.credentials_path=std::path::PathBuf::from(root).join("Claude/plan-usage-history.json").to_string_lossy().into_owned();
+                            profile.config_dir.clear();
+                            changed=true;
+                        }
+                    }
                     if ui.button("Pin CLI").clicked(){
                         if let Some(path)=crate::accounts::default_credential_path(provider){
                             profile.credentials_path=path.to_string_lossy().into_owned();profile.config_dir.clear();changed=true;
@@ -376,6 +383,7 @@ fn account_settings(
                         ui.colored_label(egui::Color32::from_rgb(196, 112, 32), account_error_message(error, language));
                     }
                     if let Some(usage) = &account.usage {
+                        if usage.desktop_sample.is_some(){ui.weak("Claude Desktop sample · refreshed by Desktop · resets not supplied");}
                         if let Some(plan)=&usage.plan {ui.label(format!("Plan · {plan}"));}
                         if usage.stale { ui.weak(language.text("Last known usage")); }
                         ui.horizontal_wrapped(|ui| {

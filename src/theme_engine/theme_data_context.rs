@@ -303,10 +303,14 @@ impl DataContext {
                             )
                         };
                         format!(
-                            "{}S {}  W {}",
+                            "{}S {}  W {}{}",
                             if data.stale { "~" } else { "" },
                             quota(&data.session),
-                            quota(&data.weekly)
+                            quota(&data.weekly),
+                            data.desktop_sample
+                                .and_then(|t| t.elapsed().ok())
+                                .map(|age| format!(" · {}m", age.as_secs() / 60))
+                                .unwrap_or_default()
                         )
                     }
                     _ => "Waiting".to_owned(),

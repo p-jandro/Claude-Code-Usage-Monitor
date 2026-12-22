@@ -74,6 +74,8 @@ pub struct CreditsSection {
 #[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
 pub struct UsageData {
     #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub desktop_sample: Option<SystemTime>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
     pub plan: Option<String>,
     pub session: UsageSection,
     /// Short label for the session window length (e.g. "5h", "7d"), when the

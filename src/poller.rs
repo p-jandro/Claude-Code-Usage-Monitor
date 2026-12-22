@@ -85,6 +85,7 @@ pub struct PollFailure {
 /// Polling and cache readers must agree on all files an account can read.
 pub fn account_source_signature(provider: ProviderId, path: &std::path::Path) -> String {
     match provider {
+        ProviderId::Claude if desktop_history::matches(path) => desktop_history::signature(path),
         ProviderId::Claude => claude::account_watch_signature(path),
         _ => crate::accounts::file_signature(path),
     }
@@ -275,6 +276,7 @@ mod claude_desktop;
 mod codex;
 mod copilot;
 mod cursor;
+pub(crate) mod desktop_history;
 mod grok;
 mod mistral;
 mod opencode;
