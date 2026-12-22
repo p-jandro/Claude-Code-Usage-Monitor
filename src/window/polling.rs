@@ -217,6 +217,7 @@ fn do_poll_once(hwnd: HWND) {
             let notifications: Vec<_> = data
                 .new_auth_failures(previous.as_ref(), force)
                 .into_iter()
+                .filter(|a| !a.profile.mute_auth && !a.deferred && !a.duplicate)
                 .map(|account| (account.provider, account.profile.name.clone()))
                 .collect();
             let language = state

@@ -50,6 +50,8 @@ pub fn default_credential_path(provider: ProviderId) -> Option<PathBuf> {
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(default)]
 pub struct AccountProfile {
+    pub mute_auth: bool,
+    pub mute_levels: [bool; 3],
     pub expected_identity: Option<String>,
     pub interval_minutes: u32,
     pub id: String,
@@ -62,6 +64,8 @@ pub struct AccountProfile {
 impl Default for AccountProfile {
     fn default() -> Self {
         Self {
+            mute_auth: false,
+            mute_levels: [false; 3],
             expected_identity: None,
             interval_minutes: 0,
             id: "default".into(),

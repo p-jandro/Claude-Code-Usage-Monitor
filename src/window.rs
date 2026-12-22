@@ -140,6 +140,7 @@ struct AppState {
     window_state_timer_active: bool,
 
     custom_theme_enabled: bool,
+    thresholds: (u8, u8),
     usage_countdown: bool,
     use_windows_default_font: bool,
     active_theme_path: Option<PathBuf>,
@@ -376,6 +377,7 @@ fn theme_runtime_from_state(state: &AppState) -> ThemeRuntime {
     ThemeRuntime::from_providers(state.providers)
         .with_poll_state(poll_ok, has_error)
         .with_language(state.language)
+        .with_thresholds(state.thresholds)
         .with_countdown(state.usage_countdown)
         .with_windows_default_font(state.use_windows_default_font)
         .with_nest(nest)
@@ -1177,6 +1179,7 @@ pub fn run() {
                 floating_card_opacity: settings.floating_card_opacity,
                 window_state_timer_active: false,
                 custom_theme_enabled,
+                thresholds: (settings.alerts.warning, settings.alerts.critical),
                 usage_countdown: settings.usage_countdown,
                 use_windows_default_font: settings.use_windows_default_font,
                 active_theme_path,
@@ -1610,6 +1613,7 @@ fn reload_external_settings(hwnd: HWND) {
         }
         state.poll_interval_ms = settings.poll_interval_ms;
         state.providers = settings.enabled_providers();
+        state.thresholds = (settings.alerts.warning, settings.alerts.critical);
         state.usage_countdown = settings.usage_countdown;
         state.use_windows_default_font = settings.use_windows_default_font;
         dual_mode = state.show_antigravity_gemini

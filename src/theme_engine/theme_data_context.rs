@@ -15,6 +15,7 @@ pub struct DataContext {
 /// error never causes the widget to jump or resize.
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub struct ThemeRuntime {
+    thresholds: (u8, u8),
     providers: ProviderSet,
     pub poll_ok: bool,
     pub has_error: bool,
@@ -40,6 +41,7 @@ impl Default for ThemeRuntime {
             poll_ok: true,
             has_error: false,
             language: LanguageId::English,
+            thresholds: (75, 90),
             countdown: false,
             use_windows_default_font: true,
             surface_nest: SurfaceNest::Taskbar,
@@ -75,6 +77,7 @@ impl ThemeRuntime {
             poll_ok: true,
             has_error: false,
             language: LanguageId::English,
+            thresholds: (75, 90),
             countdown: false,
             use_windows_default_font: true,
             surface_nest: SurfaceNest::Taskbar,
@@ -121,6 +124,11 @@ impl ThemeRuntime {
     }
 
     /// Count each allowance down towards its limit instead of up from zero.
+    pub fn with_thresholds(mut self, thresholds: (u8, u8)) -> Self {
+        self.thresholds = thresholds;
+        self
+    }
+
     pub fn with_countdown(mut self, countdown: bool) -> Self {
         self.countdown = countdown;
         self
@@ -280,8 +288,8 @@ impl DataContext {
                                 .unwrap_or_default();
                             let flag = match section.percentage {
                                 n if n >= 100.0 => "×",
-                                n if n >= 90.0 => "!!",
-                                n if n >= 75.0 => "!",
+                                n if n >= f64::from(runtime.thresholds.1) => "!!",
+                                n if n >= f64::from(runtime.thresholds.0) => "!",
                                 _ => "",
                             };
                             format!(

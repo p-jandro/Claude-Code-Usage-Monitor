@@ -46,6 +46,7 @@ pub(super) fn state_for(theme: ThemeDocument, placement: PlacementOverride) -> A
         floating_card_opacity: None,
         window_state_timer_active: false,
         custom_theme_enabled: true,
+        thresholds: (75, 90),
         usage_countdown: false,
         use_windows_default_font: true,
         active_theme_path: None,

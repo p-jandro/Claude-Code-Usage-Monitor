@@ -153,9 +153,10 @@ fn fetch_codex_usage_at(
             ));
             return Err(PollError::AuthRequired);
         }
+        Err(ureq::Error::StatusCode(code)) => return Err(PollError::HttpStatus(code)),
         Err(error) => {
             diagnose::log_error("Codex usage endpoint request failed", error);
-            return Err(PollError::RequestFailed);
+            return Err(PollError::NetworkError);
         }
     };
 

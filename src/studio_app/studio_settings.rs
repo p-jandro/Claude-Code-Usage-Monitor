@@ -319,6 +319,14 @@ fn account_settings(
                     }
                     if ui.button("Custom directory").clicked(){profile.credentials_path.clear();changed=true;}
                 });
+                ui.collapsing("Mute notifications",|ui|{
+                    ui.horizontal_wrapped(|ui|{
+                        for (level,label) in profile.mute_levels.iter_mut().zip(["Warning","Critical","Exhausted"]){
+                            changed|=ui.checkbox(level,label).changed();
+                        }
+                        changed|=ui.checkbox(&mut profile.mute_auth,"Sign-in expired").changed();
+                    });
+                });
                 ui.label(language.text("Config directory"));
                 let directory = ui.add(crate::ui::components::text_field::singleline(&mut profile.config_dir)
                     .hint_text(if provider == ProviderId::Claude { "~/.claude-work" } else { "~/.codex-work" }));

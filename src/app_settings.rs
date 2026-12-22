@@ -171,6 +171,8 @@ pub struct LegacyPlacement {
 
 impl SettingsFile {
     pub fn normalize(&mut self) {
+        self.alerts.critical = self.alerts.critical.clamp(2, 99);
+        self.alerts.warning = self.alerts.warning.clamp(1, self.alerts.critical - 1);
         self.accounts.claude.normalize();
         self.accounts.codex.normalize();
         if !(POLL_1_MIN..=MAX_POLL_MINUTES * POLL_1_MIN).contains(&self.poll_interval_ms)
@@ -1010,7 +1012,7 @@ impl AlertWindow {
         let changed =
             self.reset.is_some() && self.reset != quota.resets_at && quota.resets_at.is_some();
         let passed = changed && self.reset.is_some_and(|time| time <= SystemTime::now());
-        if changed {
+        if passed {
             self.peak = 0;
         }
         if quota.resets_at.is_some() {
@@ -1034,7 +1036,10 @@ pub fn quota_alerts(data: &AppUsageData, prefs: &Alerts) -> Vec<String> {
         read_json(&path).unwrap_or_default();
     let mut lines = Vec::new();
     for a in &data.accounts {
-        if a.duplicate || a.deferred {
+        if a.duplicate
+            || a.deferred
+            || matches!(a.error, Some(crate::poller::PollError::NoCredentials))
+        {
             continue;
         }
         let key = format!(
@@ -1061,7 +1066,13 @@ pub fn quota_alerts(data: &AppUsageData, prefs: &Alerts) -> Vec<String> {
                         .or_default()
                         .observe(section, prefs)
                     {
-                        lines.push(format!("{name} · {label} {message}"));
+                        let muted = [prefs.warning, prefs.critical, 100]
+                            .into_iter()
+                            .zip(a.profile.mute_levels)
+                            .any(|(level, mute)| mute && message == format!("{level}% used"));
+                        if !muted {
+                            lines.push(format!("{name} · {label} {message}"));
+                        }
                     }
                 }
             }
