@@ -50,6 +50,7 @@ pub fn default_credential_path(provider: ProviderId) -> Option<PathBuf> {
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(default)]
 pub struct AccountProfile {
+    pub expected_identity: Option<String>,
     pub interval_minutes: u32,
     pub id: String,
     pub name: String,
@@ -61,6 +62,7 @@ pub struct AccountProfile {
 impl Default for AccountProfile {
     fn default() -> Self {
         Self {
+            expected_identity: None,
             interval_minutes: 0,
             id: "default".into(),
             name: "Default".into(),
@@ -245,7 +247,8 @@ impl AccountProfile {
             .max(1)
     }
     pub fn same_source(&self, other: &Self) -> bool {
-        self.id == other.id
+        self.expected_identity == other.expected_identity
+            && self.id == other.id
             && self.config_dir == other.config_dir
             && self.credentials_path == other.credentials_path
     }

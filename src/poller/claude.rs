@@ -100,7 +100,17 @@ pub(super) fn pinned_usage(path: &Path) -> Result<UsageData, PollError> {
     if is_token_expired(creds.expires_at) {
         return Err(PollError::TokenExpired);
     }
-    try_usage_endpoint(&creds.access_token)?.ok_or(PollError::UnexpectedResponse)
+    let mut usage =
+        try_usage_endpoint(&creds.access_token)?.ok_or(PollError::UnexpectedResponse)?;
+    usage.plan = std::fs::read(path)
+        .ok()
+        .and_then(|bytes| serde_json::from_slice::<serde_json::Value>(&bytes).ok())
+        .and_then(|v| {
+            v.pointer("/claudeAiOauth/subscriptionType")?
+                .as_str()
+                .map(str::to_owned)
+        });
+    Ok(usage)
 }
 
 /// A stale CLI token the CLI could not refresh does not end the search for the

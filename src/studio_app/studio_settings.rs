@@ -344,6 +344,7 @@ fn account_settings(
                     }); }
                     Ok(Some(path)) => { ui.weak(path.display().to_string()); }
                 }
+                if profile.expected_identity.is_some() && ui.button("Release identity lock").clicked(){profile.expected_identity=None;changed=true;}
                 if !provider_enabled || !profile.enabled {
                     ui.weak(language.text("Monitoring disabled"));
                 } else if let Some(account) = data.and_then(|data| data.accounts.iter().find(|account| {
@@ -353,10 +354,14 @@ fn account_settings(
                         let age=last.elapsed().unwrap_or_default().as_secs();
                         ui.weak(format!("Last success · {}m {}s ago",age/60,age%60)).on_hover_text(local_stamp(last));
                     }
+                    if profile.expected_identity.is_some() && profile.expected_identity!=account.identity_hint{
+                        ui.colored_label(egui::Color32::from_rgb(196,112,32),"Identity changed or unavailable. Polling blocked.");
+                    }
                     if account.duplicate {
                         ui.colored_label(egui::Color32::from_rgb(196,112,32),"Duplicate subscription or credential source");
                     }
                     if let Some(hint) = &account.identity_hint {
+                        if profile.expected_identity.is_none() && account.error.is_none() && ui.button("Lock to this identity").clicked(){profile.expected_identity=Some(hint.clone());changed=true;}
                         ui.label(format!("Account fingerprint · {}",hint.chars().take(8).collect::<String>()));
                     } else { ui.label("Identity unverified"); }
                     if let Some(error) = account.error {

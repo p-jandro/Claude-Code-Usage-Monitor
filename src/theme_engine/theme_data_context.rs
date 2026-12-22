@@ -252,6 +252,11 @@ impl DataContext {
                     account.profile.id
                 );
                 let compact = match (&account.usage, account.error) {
+                    _ if account.profile.expected_identity.is_some()
+                        && account.profile.expected_identity != account.identity_hint =>
+                    {
+                        "Identity blocked".into()
+                    }
                     _ if account.duplicate => "Duplicate".to_owned(),
                     (_, Some(crate::poller::PollError::NoCredentials)) => "Sign-in pending".into(),
                     (None, Some(error)) => format!("{error:?}"),

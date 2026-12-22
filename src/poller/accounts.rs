@@ -162,6 +162,14 @@ where
     for target in &mut targets {
         if let Ok(Some(path)) = &target.path {
             target.identity = identity_hint(target.provider, path);
+            if target
+                .profile
+                .as_ref()
+                .and_then(|p| p.expected_identity.as_ref())
+                .is_some_and(|id| Some(id) != target.identity.as_ref())
+            {
+                target.path = Err("Identity mismatch".to_owned());
+            }
         }
     }
     mark_duplicates(&mut targets);
@@ -282,7 +290,21 @@ where
                     result = Err(PollError::RequestFailed);
                 }
                 for target in group {
-                    let _ = sender.send((index, target.clone(), signature.clone(), result.clone()));
+                    let mut checked = target.clone();
+                    if let Ok(Some(path)) = &target.path {
+                        checked.identity = identity_hint(target.provider, path);
+                    }
+                    let outcome = if checked
+                        .profile
+                        .as_ref()
+                        .and_then(|p| p.expected_identity.as_ref())
+                        .is_some_and(|expected| checked.identity.as_ref() != Some(expected))
+                    {
+                        Err(PollError::AuthRequired)
+                    } else {
+                        result.clone()
+                    };
+                    let _ = sender.send((index, checked, signature.clone(), outcome));
                 }
             });
         }
@@ -521,6 +543,20 @@ mod tests {
             fresh.accounts[1].usage.as_ref().unwrap().session.percentage,
             9.0
         );
+    }
+
+    #[test]
+    fn mismatched_pin_never_fetches() {
+        let mut cfg = settings();
+        cfg.claude.profiles[0].expected_identity = Some("missing".into());
+        cfg.claude.profiles[1].enabled = false;
+        let result = poll_accounts_with(
+            ProviderSet::from_enabled([ProviderId::Claude]),
+            &cfg,
+            |_, _| panic!("wrong identity"),
+        )
+        .unwrap();
+        assert_eq!(result.accounts[0].error, Some(PollError::AuthRequired));
     }
 
     fn usage(percentage: f64) -> UsageData {

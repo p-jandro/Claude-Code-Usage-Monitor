@@ -26,6 +26,7 @@ struct CodexTokenData {
 
 #[derive(Deserialize)]
 pub(super) struct CodexUsageResponse {
+    account_id: Option<String>,
     plan_type: Option<String>,
     code_review_rate_limit: Option<Box<CodexRateLimitDetails>>,
     additional_rate_limits: Option<Vec<AdditionalLimit>>,
@@ -189,6 +190,12 @@ fn codex_usage_from_response_at(
     account_id: Option<&str>,
     path: Option<&Path>,
 ) -> Option<UsageData> {
+    if account_id
+        .zip(response.account_id.as_deref())
+        .is_some_and(|(requested, returned)| requested != returned)
+    {
+        return None;
+    }
     let credits = response.credits.flatten();
     let details = response.rate_limit.flatten().map(|details| *details);
     let monthly = response
