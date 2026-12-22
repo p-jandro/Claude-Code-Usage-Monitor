@@ -94,31 +94,13 @@ pub(super) fn poll_claude_code() -> Result<UsageData, PollError> {
     fetch_usage_with_fallback(&creds.access_token)
 }
 
-/// Explicit profiles are pinned to one source, including when refresh fails.
-///
-/// The one exception is a profile sitting on the default CLI path. That path
-/// is where the desktop app's Claude Code build would have logged in too, and
-/// the desktop app can leave `.credentials.json` present but tokenless once it
-/// takes the login over. Treating "no usable token there" as the end of the search
-/// hides a perfectly good desktop token, so the default path — and only the
-/// default path — falls through to the desktop app. A custom export stays
-/// pinned, so a multi-account setup can never borrow another account's token.
 pub(super) fn pinned_usage(path: &Path) -> Result<UsageData, PollError> {
     let creds = read_credentials_from_source(&CredentialSource::Windows(path.to_path_buf()))
         .ok_or(PollError::NoCredentials)?;
+    if is_token_expired(creds.expires_at) {
+        return Err(PollError::TokenExpired);
+    }
     try_usage_endpoint(&creds.access_token)?.ok_or(PollError::UnexpectedResponse)
-}
-
-#[cfg(test)]
-pub(super) fn poll_account(path: &Path) -> Result<UsageData, PollError> {
-    let credentials =
-        match read_credentials_from_source(&CredentialSource::Windows(path.to_path_buf())) {
-            Some(credentials) => credentials,
-            None => desktop_credentials_for_default_path(path).ok_or(PollError::NoCredentials)?,
-        };
-
-    let credentials = refresh_credentials(credentials)?;
-    fetch_usage_with_fallback(&credentials.access_token)
 }
 
 /// A stale CLI token the CLI could not refresh does not end the search for the
@@ -133,19 +115,6 @@ fn fresh_desktop_credentials_for_default_path(stale: &CredentialSource) -> Optio
         read_desktop_app_credentials,
     )?;
     diagnose::log("stale CLI token replaced by the Claude desktop app token cache");
-    Some(credentials)
-}
-
-/// The desktop app's token, but only for a profile that points at the default
-/// CLI credentials path.
-#[cfg(test)]
-fn desktop_credentials_for_default_path(path: &Path) -> Option<Credentials> {
-    let credentials = desktop_credentials_for_paths(
-        &desktop_fallback_paths(path),
-        false,
-        read_desktop_app_credentials,
-    )?;
-    diagnose::log("default profile fell back to the Claude desktop app token cache");
     Some(credentials)
 }
 
@@ -1030,18 +999,15 @@ mod tests {
         }
     }
 
-    /// Ignored by default: proves the default profile resolves usage on a
-    /// machine where only the desktop app holds a token. Run it with
-    /// `cargo test -- --ignored` while signed in to the desktop app.
     #[test]
-    #[ignore = "requires a signed-in Claude desktop app on this machine"]
-    fn the_default_profile_resolves_usage_from_the_desktop_app() {
+    #[ignore = "requires a signed-in Claude CLI"]
+    fn the_default_profile_resolves_usage_from_the_cli() {
         let path = crate::accounts::default_credential_path(crate::providers::ProviderId::Claude)
             .expect("a default credential path");
-        let outcome = poll_account(&path);
+        let outcome = pinned_usage(&path);
         assert!(
             outcome.is_ok(),
-            "the default profile should resolve usage from the desktop app, got {outcome:?}"
+            "the default profile should resolve usage from the CLI, got {outcome:?}"
         );
     }
 
@@ -1177,7 +1143,7 @@ mod tests {
         // pointing somewhere else must stay pinned even on this machine,
         // where the desktop app does have a usable token.
         let path = std::env::temp_dir().join("claude-custom-export.json");
-        assert!(desktop_credentials_for_default_path(&path).is_none());
+        assert!(desktop_fallback_paths(&path).is_empty());
     }
 
     #[test]
@@ -1276,13 +1242,13 @@ mod tests {
         ));
         std::fs::create_dir(&directory).unwrap();
         let path = directory.join("export.json");
-        assert_eq!(poll_account(&path), Err(PollError::NoCredentials));
+        assert_eq!(pinned_usage(&path), Err(PollError::NoCredentials));
         std::fs::write(
             &path,
             r#"{"claudeAiOauth":{"accessToken":"fixture-token","expiresAt":0}}"#,
         )
         .unwrap();
-        assert_eq!(poll_account(&path), Err(PollError::TokenExpired));
+        assert_eq!(pinned_usage(&path), Err(PollError::TokenExpired));
         std::fs::remove_file(path).unwrap();
         std::fs::remove_dir(directory).unwrap();
     }

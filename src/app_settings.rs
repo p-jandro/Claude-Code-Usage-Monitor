@@ -1009,7 +1009,6 @@ fn threshold_once_per_window() {
         available: true,
         percentage: 78.0,
         resets_at: Some(UNIX_EPOCH),
-        ..Default::default()
     };
     assert!(state.observe(&section, &prefs).is_some());
     assert!(state.observe(&section, &prefs).is_none());
