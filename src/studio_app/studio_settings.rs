@@ -14,6 +14,34 @@ impl StudioApp {
         }
         settings_scroll_area(ui, |ui| {
             section(ui, language.text("General"), |ui| {
+                let prefs = &mut self.settings.alerts;
+                changed |= ui
+                    .checkbox(&mut prefs.enabled, "Subscription notifications")
+                    .changed();
+                if prefs.enabled {
+                    changed |= ui.checkbox(&mut prefs.reset, "Quota resets").changed();
+                    changed |= ui
+                        .checkbox(&mut prefs.failures, "Repeated failures")
+                        .changed();
+                    changed |= ui
+                        .add(
+                            egui::Slider::new(
+                                &mut prefs.warning,
+                                1..=prefs.critical.saturating_sub(1),
+                            )
+                            .text("Warning %"),
+                        )
+                        .changed();
+                    changed |= ui
+                        .add(
+                            egui::Slider::new(
+                                &mut prefs.critical,
+                                prefs.warning.saturating_add(1)..=99,
+                            )
+                            .text("Critical %"),
+                        )
+                        .changed();
+                }
                 setting_row(
                     ui,
                     language.text("Update frequency"),

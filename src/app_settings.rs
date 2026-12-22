@@ -27,6 +27,8 @@ pub const MAX_POLL_MINUTES: u32 = i32::MAX as u32 / POLL_1_MIN;
 #[derive(Clone, Debug, Serialize, Deserialize)]
 pub struct SettingsFile {
     #[serde(default)]
+    pub alerts: Alerts,
+    #[serde(default)]
     pub accounts: crate::accounts::AccountSettings,
     #[serde(default, skip_serializing)]
     pub tray_offset: i32,
@@ -128,6 +130,7 @@ impl Default for SettingsFile {
     fn default() -> Self {
         Self {
             accounts: Default::default(),
+            alerts: Alerts::default(),
             tray_offset: 0,
             taskbar_index: 0,
             legacy_placement_pending: false,
@@ -901,4 +904,118 @@ mod tests {
             assert!(!reloaded.antigravity_external_enabled());
         }
     }
+}
+
+#[derive(Clone, Debug, Serialize, Deserialize)]
+#[serde(default)]
+pub struct Alerts {
+    pub enabled: bool,
+    pub warning: u8,
+    pub critical: u8,
+    pub reset: bool,
+    pub failures: bool,
+}
+
+impl Default for Alerts {
+    fn default() -> Self {
+        Self {
+            enabled: true,
+            warning: 75,
+            critical: 90,
+            reset: true,
+            failures: true,
+        }
+    }
+}
+
+#[derive(Default, Serialize, Deserialize)]
+struct AlertWindow {
+    reset: Option<SystemTime>,
+    peak: u8,
+    failures: u8,
+}
+
+impl AlertWindow {
+    fn observe(&mut self, quota: &crate::models::UsageSection, prefs: &Alerts) -> Option<String> {
+        let changed =
+            self.reset.is_some() && self.reset != quota.resets_at && quota.resets_at.is_some();
+        let passed = changed && self.reset.is_some_and(|time| time <= SystemTime::now());
+        if changed {
+            self.peak = 0;
+        }
+        if quota.resets_at.is_some() {
+            self.reset = quota.resets_at;
+        }
+        let level = [100, prefs.critical, prefs.warning]
+            .into_iter()
+            .find(|level| quota.percentage >= f64::from(*level))
+            .unwrap_or_default();
+        if level > self.peak {
+            self.peak = level;
+            return Some(format!("{level}% used"));
+        }
+        (passed && prefs.reset).then(|| "reset".into())
+    }
+}
+
+pub fn quota_alerts(data: &AppUsageData, prefs: &Alerts) -> Vec<String> {
+    let path = app_data_directory().join("alerts.json");
+    let mut history: std::collections::BTreeMap<String, AlertWindow> =
+        read_json(&path).unwrap_or_default();
+    let mut lines = Vec::new();
+    for a in &data.accounts {
+        if a.duplicate {
+            continue;
+        }
+        let key = format!(
+            "{:?}.{}.{}",
+            a.provider,
+            a.profile.id,
+            a.identity_hint.as_deref().unwrap_or("unknown")
+        );
+        let name = &a.profile.name;
+        let status = history.entry(key.clone()).or_default();
+        if a.error.is_some() {
+            status.failures = status.failures.saturating_add(1);
+            if prefs.failures && status.failures == 3 {
+                lines.push(format!("{name} · three failed polls"));
+            }
+            continue;
+        }
+        status.failures = 0;
+        if let Some(usage) = a.usage.as_ref().filter(|u| !u.stale) {
+            for (label, section) in [("Session", &usage.session), ("Weekly", &usage.weekly)] {
+                if section.available {
+                    if let Some(message) = history
+                        .entry(format!("{key}.{label}"))
+                        .or_default()
+                        .observe(section, prefs)
+                    {
+                        lines.push(format!("{name} · {label} {message}"));
+                    }
+                }
+            }
+        }
+    }
+    let _ = write_json_atomic(&path, &history);
+    lines
+}
+
+#[test]
+fn threshold_once_per_window() {
+    let mut state = AlertWindow::default();
+    let prefs = Alerts::default();
+    let mut section = crate::models::UsageSection {
+        available: true,
+        percentage: 78.0,
+        resets_at: Some(UNIX_EPOCH),
+        ..Default::default()
+    };
+    assert!(state.observe(&section, &prefs).is_some());
+    assert!(state.observe(&section, &prefs).is_none());
+    section.percentage = 95.0;
+    assert!(state.observe(&section, &prefs).is_some());
+    section.percentage = 0.0;
+    section.resets_at = Some(SystemTime::now());
+    assert_eq!(state.observe(&section, &prefs).as_deref(), Some("reset"));
 }

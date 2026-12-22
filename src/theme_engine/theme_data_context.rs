@@ -277,7 +277,15 @@ impl DataContext {
                                 n if n >= 75.0 => "!",
                                 _ => "",
                             };
-                            format!("{flag}{:.0}%{reset}", section.percentage.floor())
+                            format!(
+                                "{flag}{:.0}%{reset}",
+                                if runtime.countdown {
+                                    100.0 - section.percentage
+                                } else {
+                                    section.percentage
+                                }
+                                .floor()
+                            )
                         };
                         format!(
                             "{}S {}  W {}",

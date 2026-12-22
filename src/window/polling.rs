@@ -272,7 +272,14 @@ fn do_poll_once(hwnd: HWND) {
                 }),
                 Err(error) => diagnose::log_error("unable to save usage cache", error),
             }
-            if !notifications.is_empty() {
+            let prefs = app_settings::load_settings().alerts;
+            if prefs.enabled {
+                let lines = app_settings::quota_alerts(&cache_data, &prefs);
+                if !lines.is_empty() {
+                    tray_icon::notify_balloon(hwnd, "Subscription usage", &lines.join("\n"));
+                }
+            }
+            if prefs.enabled && !notifications.is_empty() {
                 let body = notifications
                     .iter()
                     .map(|(provider, name)| {
